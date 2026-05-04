@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Darkroom Timer - Dual Photo Development</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background-color: #000; color: #ff0000; font-family: 'Courier New', monospace; padding: 20px; min-height: 100vh; }
+        .container { max-width: 1400px; margin: 0 auto; }
+        h1 { text-align: center; margin-bottom: 30px; font-size: 2.5em; text-shadow: 0 0 10px #ff0000; }
+        .controls-section { background-color: #1a0000; border: 3px solid #ff0000; padding: 20px; margin-bottom: 30px; border-radius: 5px; }
+        .controls-section h2 { color: #ff0000; margin-bottom: 15px; font-size: 1.3em; }
+        .stage-config { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .stage-input { display: flex; flex-direction: column; }
+        .stage-input label { margin-bottom: 5px; font-weight: bold; font-size: 0.85em; }
+        .stage-input input { padding: 8px; background-color: #000; border: 2px solid #ff0000; color: #ff0000; font-family: 'Courier New', monospace; font-size: 0.9em; }
+        .stage-input input:focus { outline: none; box-shadow: 0 0 10px #ff0000; }
+        button { padding: 10px 20px; background-color: #ff0000; color: #000; border: none; font-weight: bold; cursor: pointer; font-size: 0.9em; border-radius: 3px; transition: all 0.2s; }
+        button:hover { background-color: #cc0000; box-shadow: 0 0 15px #ff0000; }
+        button:active { transform: scale(0.95); }
+        .photos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .photo-timer { background-color: #1a0000; border: 3px solid #ff0000; padding: 20px; border-radius: 5px; }
+        .photo-title { font-size: 1.3em; font-weight: bold; margin-bottom: 20px; text-align: center; text-shadow: 0 0 10px #ff0000; }
+        .current-stage { background-color: #000; padding: 15px; margin-bottom: 15px; border: 2px solid #ff0000; border-radius: 3px; text-align: center; }
+        .stage-name { font-size: 1em; font-weight: bold; margin-bottom: 8px; }
+        .timer-display { font-size: 2.5em; font-weight: bold; text-shadow: 0 0 20px #ff0000; letter-spacing: 3px; margin: 8px 0; }
+        .progress-bar { background-color: #000; border: 2px solid #ff0000; height: 15px; margin: 8px 0; overflow: hidden; border-radius: 3px; }
+        .progress-fill { background-color: #ff0000; height: 100%; transition: width 0.1s linear; }
+        .stage-buttons { display: flex; gap: 8px; margin-top: 15px; flex-wrap: wrap; }
+        .stage-buttons button { flex: 1; padding: 8px; font-size: 0.8em; }
+        .status { text-align: center; margin-top: 8px; font-weight: bold; min-height: 18px; font-size: 0.9em; }
+        .status.completed { color: #00ff00; }
+        .info-section { background-color: #1a0000; border: 3px solid #ff0000; padding: 20px; margin-top: 30px; border-radius: 5px; font-size: 0.85em; line-height: 1.6; }
+        .info-section h3 { margin-bottom: 10px; }
+        .stages-list { list-style: none; margin: 10px 0; }
+        .stages-list li { padding: 5px 0 5px 20px; }
+        .stages-list li:before { content: "→ "; margin-right: 10px; }
+        @media (max-width: 768px) {
+            .photos-grid { grid-template-columns: 1fr; }
+            h1 { font-size: 1.8em; }
+            .timer-display { font-size: 1.8em; }
+            .stage-config { grid-template-columns: repeat(2, 1fr); }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🔴 DARKROOM TIMER 🔴</h1>
+
+    <div class="controls-section">
+        <h2>Stage Times (seconds)</h2>
+        <div class="stage-config">
+            <div class="stage-input"><label>Exposure:</label><input type="number" id="exposureTime" min="1" value="10"></div>
+            <div class="stage-input"><label>Developer:</label><input type="number" id="developerTime" min="1" value="120"></div>
+            <div class="stage-input"><label>Stop Bath:</label><input type="number" id="stopBathTime" min="1" value="30"></div>
+            <div class="stage-input"><label>Fixer:</label><input type="number" id="fixerTime" min="1" value="180"></div>
+            <div class="stage-input"><label>Final Wash:</label><input type="number" id="washTime" min="1" value="60"></div>
+        </div>
+        <h2 style="margin-top:20px;">Transfer Times (seconds)</h2>
+        <div class="stage-config">
+            <div class="stage-input"><label>Exposure→Developer:</label><input type="number" id="transferExposureDeveloper" min="0" value="5"></div>
+            <div class="stage-input"><label>Developer→Stop:</label><input type="number" id="transferDeveloperStop" min="0" value="3"></div>
+            <div class="stage-input"><label>Stop→Fixer:</label><input type="number" id="transferStopFixer" min="0" value="3"></div>
+            <div class="stage-input"><label>Fixer→Wash:</label><input type="number" id="transferFixerWash" min="0" value="3"></div>
+        </div>
+        <div style="text-align:center;margin-top:15px;">
+            <button onclick="saveSettings()">💾 SAVE SETTINGS</button>
+        </div>
+    </div>
+
+    <div class="photos-grid">
+        <div class="photo-timer">
+            <div class="photo-title">PHOTO 1</div>
+            <div class="current-stage">
+                <div class="stage-name" id="photo1Stage">Ready</div>
+                <div class="timer-display" id="photo1Timer">--:--</div>
+                <div class="progress-bar"><div class="progress-fill" id="photo1Progress"></div></div>
+            </div>
+            <div class="stage-buttons">
+                <button onclick="startPhoto(0)">▶ START</button>
+                <button onclick="pausePhoto(0)">⏸ PAUSE</button>
+                <button onclick="resetPhoto(0)">⟲ RESET</button>
+            </div>
+            <div class="status" id="photo1Status"></div>
+        </div>
+
+        <div class="photo-timer">
+            <div class="photo-title">PHOTO 2</div>
+            <div class="current-stage">
+                <div class="stage-name" id="photo2Stage">Ready</div>
+                <div class="timer-display" id="photo2Timer">--:--</div>
+                <div class="progress-bar"><div class="progress-fill" id="photo2Progress"></div></div>
+            </div>
+            <div class="stage-buttons">
+                <button onclick="startPhoto(1)">▶ START</button>
+                <button onclick="pausePhoto(1)">⏸ PAUSE</button>
+                <button onclick="resetPhoto(1)">⟲ RESET</button>
+            </div>
+            <div class="status" id="photo2Status"></div>
+        </div>
+    </div>
+
+    <div class="info-section">
+        <h3>📋 Development Stages:</h3>
+        <ul class="stages-list">
+            <li><strong>Exposure:</strong> Light from enlarger onto photo paper</li>
+            <li><strong>Transfer:</strong> Move photo to next bath</li>
+            <li><strong>Developer:</strong> Chemical bath to develop the image</li>
+            <li><strong>Stop Bath:</strong> Halts the development process</li>
+            <li><strong>Fixer:</strong> Permanently fixes the image to paper</li>
+            <li><strong>Final Wash:</strong> Removes remaining fixer</li>
+        </ul>
+        <p style="margin-top:15px;"><strong>💡 Tip:</strong> Click SAVE SETTINGS to remember your times. Each photo starts and runs independently. Photo 1 and Photo 2 have different alert sounds.</p>
+    </div>
+</div>
+
+<script>
+    const stages = ['Exposure','Transfer','Developer','Transfer','Stop Bath','Transfer','Fixer','Transfer','Final Wash'];
+    const inputIds = ['exposureTime','developerTime','stopBathTime','fixerTime','washTime','transferExposureDeveloper','transferDeveloperStop','transferStopFixer','transferFixerWash'];
+
+    let photos = [
+        { currentStage: -1, timeRemaining: 0, isRunning: false, totalTime: 0, startTime: null, isPaused: false },
+        { currentStage: -1, timeRemaining: 0, isRunning: false, totalTime: 0, startTime: null, isPaused: false }
+    ];
+
+    let animationId;
+
+    // --- Settings persistence ---
+    function saveSettings() {
+        const settings = {};
+        inputIds.forEach(id => { settings[id] = document.getElementById(id).value; });
+        localStorage.setItem('darkroomSettings', JSON.stringify(settings));
+        alert('Settings saved!');
+    }
+
+    function loadSettings() {
+        const saved = localStorage.getItem('darkroomSettings');
+        if (saved) {
+            const settings = JSON.parse(saved);
+            inputIds.forEach(id => {
+                if (settings[id] !== undefined) document.getElementById(id).value = settings[id];
+            });
+        }
+    }
+
+    // --- Times ---
+    function getTimeForStage(stageIndex) {
+        const v = id => parseInt(document.getElementById(id).value) || 0;
+        switch(stageIndex) {
+            case 0: return v('exposureTime');
+            case 1: return v('transferExposureDeveloper');
+            case 2: return v('developerTime');
+            case 3: return v('transferDeveloperStop');
+            case 4: return v('stopBathTime');
+            case 5: return v('transferStopFixer');
+            case 6: return v('fixerTime');
+            case 7: return v('transferFixerWash');
+            case 8: return v('washTime');
+            default: return 0;
+        }
+    }
+
+    function getDisplayName(stageIndex) {
+        if (stageIndex === -1) return 'Ready';
+        if (stageIndex >= stages.length) return 'COMPLETE';
+        if (stages[stageIndex] === 'Transfer') {
+            const names = {1:'Transfer to Developer', 3:'Transfer to Stop Bath', 5:'Transfer to Fixer', 7:'Transfer to Wash'};
+            return names[stageIndex] || 'Transfer';
+        }
+        return stages[stageIndex];
+    }
+
+    // --- Alert sounds: Photo 1 = higher pitch, Photo 2 = lower pitch ---
+    function playAlert(photoIdx) {
+        try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+
+            if (photoIdx === 0) {
+                // Photo 1: two high beeps
+                osc.frequency.setValueAtTime(1000, now);
+                osc.frequency.setValueAtTime(1000, now + 0.15);
+                osc.frequency.setValueAtTime(0, now + 0.3);
+                osc.frequency.setValueAtTime(1000, now + 0.35);
+            } else {
+                // Photo 2: two low beeps
+                osc.frequency.setValueAtTime(500, now);
+                osc.frequency.setValueAtTime(500, now + 0.15);
+                osc.frequency.setValueAtTime(0, now + 0.3);
+                osc.frequency.setValueAtTime(500, now + 0.35);
+            }
+
+            gain.gain.setValueAtTime(0.4, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+            osc.start(now);
+            osc.stop(now + 0.5);
+        } catch(e) {}
+    }
+
+    // --- Photo controls ---
+    function startPhoto(photoIdx) {
+        const photo = photos[photoIdx];
+        if (photo.currentStage === -1) {
+            photo.currentStage = 0;
+            photo.totalTime = getTimeForStage(0);
+            photo.timeRemaining = photo.totalTime;
+            photo.isRunning = true;
+            photo.isPaused = false;
+            photo.startTime = Date.now();
+            playAlert(photoIdx);
+            updateDisplay(photoIdx);
+            startAnimation();
+        } else if (photo.isPaused) {
+            photo.isRunning = true;
+            photo.isPaused = false;
+            photo.startTime = Date.now();
+            startAnimation();
+        }
+    }
+
+    function pausePhoto(photoIdx) {
+        const photo = photos[photoIdx];
+        if (photo.isRunning) {
+            photo.isRunning = false;
+            photo.isPaused = true;
+        } else if (photo.isPaused) {
+            photo.isRunning = true;
+            photo.isPaused = false;
+            photo.startTime = Date.now();
+            startAnimation();
+        }
+        updateDisplay(photoIdx);
+    }
+
+    function resetPhoto(photoIdx) {
+        const photo = photos[photoIdx];
+        photo.currentStage = -1;
+        photo.timeRemaining = 0;
+        photo.isRunning = false;
+        photo.isPaused = false;
+        photo.totalTime = 0;
+        updateDisplay(photoIdx);
+    }
+
+    // --- Display ---
+    function updateDisplay(photoIdx) {
+        const photo = photos[photoIdx];
+        const n = photoIdx + 1;
+        const stageEl = document.getElementById(`photo${n}Stage`);
+        const timerEl = document.getElementById(`photo${n}Timer`);
+        const progEl  = document.getElementById(`photo${n}Progress`);
+        const statEl  = document.getElementById(`photo${n}Status`);
+
+        if (photo.currentStage === -1) {
+            stageEl.textContent = 'Ready';
+            timerEl.textContent = '--:--';
+            progEl.style.width = '0%';
+            statEl.textContent = '';
+            statEl.classList.remove('completed');
+        } else if (photo.currentStage >= stages.length) {
+            stageEl.textContent = 'COMPLETE';
+            timerEl.textContent = '✓';
+            progEl.style.width = '100%';
+            statEl.textContent = 'All stages completed!';
+            statEl.classList.add('completed');
+        } else {
+            stageEl.textContent = getDisplayName(photo.currentStage);
+            timerEl.textContent = formatTime(photo.timeRemaining);
+            const pct = ((photo.totalTime - photo.timeRemaining) / photo.totalTime) * 100;
+            progEl.style.width = Math.max(0, pct) + '%';
+            if (photo.isPaused) {
+                statEl.textContent = 'PAUSED';
+                statEl.classList.remove('completed');
+            } else if (photo.timeRemaining <= 0) {
+                statEl.textContent = 'Moving to next stage...';
+                statEl.classList.add('completed');
+            } else {
+                statEl.textContent = '';
+                statEl.classList.remove('completed');
+            }
+        }
+    }
+
+    function formatTime(seconds) {
+        const m = Math.floor(seconds / 60);
+        const s = Math.round(seconds % 60);
+        return `${m}:${s.toString().padStart(2,'0')}`;
+    }
+
+    // --- Animation loop ---
+    function animate() {
+        let anyRunning = false;
+        photos.forEach((photo, idx) => {
+            if (photo.isRunning && photo.currentStage >= 0 && photo.currentStage < stages.length) {
+                const elapsed = (Date.now() - photo.startTime) / 1000;
+                photo.timeRemaining = Math.max(0, photo.totalTime - elapsed);
+                if (photo.timeRemaining === 0) {
+                    photo.isRunning = false;
+                    photo.currentStage++;
+                    if (photo.currentStage < stages.length) {
+                        photo.totalTime = getTimeForStage(photo.currentStage);
+                        photo.timeRemaining = photo.totalTime;
+                        photo.isRunning = true;
+                        photo.startTime = Date.now();
+                    }
+                    playAlert(idx);
+                }
+                anyRunning = true;
+            }
+            updateDisplay(idx);
+        });
+        if (anyRunning) animationId = requestAnimationFrame(animate);
+    }
+
+    function startAnimation() {
+        cancelAnimationFrame(animationId);
+        animate();
+    }
+
+    // --- Init ---
+    loadSettings();
+    photos.forEach((_, idx) => updateDisplay(idx));
+</script>
+</body>
+</html>
